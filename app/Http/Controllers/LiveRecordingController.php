@@ -140,6 +140,12 @@ class LiveRecordingController extends Controller
         return $archive->streamVideo($request, $account, $filename, true, $this->storedObjectKey($request));
     }
 
+    public function downloadEmailedArchive(LiveArchiveS3 $archive, string $account, string $filename)
+    {
+        abort_unless($archive->configured(), 503, 'S3-privéopslag is niet ingesteld.');
+        return $archive->streamEmailedArchive($account, $filename);
+    }
+
     public function destroy(Request $request, LiveArchiveS3 $archive, string $account, string $filename)
     {
         $this->requireAdmin();
