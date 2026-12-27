@@ -3,6 +3,13 @@
 use App\Http\Controllers\LiveRecordingController;
 use App\Http\Controllers\LiveRecordingUploadController;
 use Illuminate\Support\Facades\Route;
+use App\Services\LiveArchiveS3;
+
+// Signed email link: no login required, token expires automatically.
+Route::get('/live/archive-email/{account}/{filename}', [LiveRecordingController::class, 'downloadEmailedArchive'])
+    ->where(['account' => '[A-Za-z0-9_.-]{1,64}', 'filename' => '[A-Za-z0-9_.-]+\\.zip'])
+    ->middleware('signed')
+    ->name('live.archive-email.download');
 
 /*
  * Private SmartDesk live recordings. Every endpoint is behind the existing
