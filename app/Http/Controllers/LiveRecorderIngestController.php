@@ -12,7 +12,7 @@ class LiveRecorderIngestController extends Controller
 {
     private function authorizeWorker(Request $request, string $account): void
     {
-        abort_unless(DB::table('live_recorder_accounts')->where('username', $account)->exists(), 404);
+        abort_unless(DB::table('live_recorder_accounts')->where('username', $account)->where('enabled', true)->exists(), 404);
         $configured = (string) config('live_recorder.secret');
         $given = (string) ($request->bearerToken() ?? '');
         abort_unless(strlen($configured) >= 32 && hash_equals($configured, $given), 403);
