@@ -103,7 +103,7 @@ final class LiveArchiveS3
                 'stream' => true,
                 'allow_redirects' => false,
                 // Streaming video uploads and downloads may exceed the default 20 seconds.
-                'timeout' => ($method === 'GET' && str_starts_with((string) $key, 'recordings/'))
+                'timeout' => ($method === 'GET' && (str_starts_with((string) $key, 'recordings/') || str_starts_with((string) $key, 'archives/')))
                     ? 0 : (($method === 'PUT' && str_starts_with((string) $key, 'recordings/')) ? 180 : 20),
             ]);
         } finally {
@@ -365,6 +365,72 @@ final class LiveArchiveS3
                 }
             } finally { $body->close(); }
         }, $range === null ? 200 : 206, $responseHeaders);
+    }
+
+    /**
+     * Stream an emailed ZIP through SmartDesk. Delete it only after the entire
+     * object has been read from S3 and written to the response without a client
+     * disconnect. An interrupted or failed transfer leaves the ZIP available
+     * for the user to retry until the signed link expires.
+     */
+    public function streamEmailedArchive(string $account, string $filename): StreamedResponse
+    {
+        abort_unless(preg_match('/^[A-Za-z0-9_.-]{1,64}$/D', $account)
+            && preg_match('/^[A-Za-z0-9_.-]+\\.zip$/D', $filename), 404);
+        $key = "archives/{$account}/{$filename}";
+        $head = $this->request('HEAD', $key);
+        if ($head->getStatusCode() === 404) abort(404);
+        if ($head->getStatusCode() !== 200) throw new RuntimeException('Archive metadata unavailable (HTTP '.$head->getStatusCode().').');
+        $size = (int) $head->getHeaderLine('Content-Length');
+        if ($size <= 0) throw new RuntimeException('Archive size unavailable.');
+
+        $res = $this->request('GET', $key);
+        if ($res->getStatusCode() !== 200) throw new RuntimeException('Archive download unavailable (HTTP '.$res->getStatusCode().').');
+
+        return response()->stream(function () use ($res, $size, $key): void {
+            if (function_exists('set_time_limit')) @set_time_limit(0);
+            $body = $res->getBody();
+            $sent = 0;
+            try {
+                while (!$body->eof() && $sent < $size) {
+                    if (connection_aborted()) return;
+                    $chunk = $body->read(min(1024 * 1024, $size - $sent));
+                    if ($chunk === '') break;
+                    echo $chunk;
+                    $sent += strlen($chunk);
+                    flush();
+                }
+                if ($sent === $size && $body->eof() && !connection_aborted()) {
+                    $this->removeEmailedArchive($key);
+                    logger()->info('Emailed live archive deleted after complete download', ['key' => $key, 'bytes' => $sent]);
+                } else {
+                    logger()->warning('Emailed live archive download incomplete; keeping ZIP', ['key' => $key, 'sent' => $sent, 'expected' => $size]);
+                }
+            } catch (\\Throwable $exception) {
+                report($exception);
+                logger()->warning('Emailed live archive retained after download error', ['key' => $key, 'sent' => $sent]);
+            } finally {
+                $body->close();
+            }
+        }, 200, [
+            'Content-Type' => 'application/zip',
+            'Content-Length' => (string) $size,
+            'Content-Disposition' => 'attachment; filename="'.addcslashes($filename, '"\\\\').'"',
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'X-Content-Type-Options' => 'nosniff',
+            'X-Robots-Tag' => 'noindex, nofollow',
+        ]);
+    }
+
+    private function removeEmailedArchive(string $key): void
+    {
+        if (!preg_match('#^archives/[A-Za-z0-9_.-]{1,64}/[A-Za-z0-9_.-]+\\.zip$#D', $key)) {
+            throw new RuntimeException('Invalid emailed archive key.');
+        }
+        $res = $this->request('DELETE', $key);
+        if (!in_array($res->getStatusCode(), [200, 202, 204], true)) {
+            throw new RuntimeException('Could not remove emailed archive.');
+        }
     }
 
     public function removeVideo(string $account, string $filename, ?string $storedKey = null): void
