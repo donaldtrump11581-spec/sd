@@ -406,7 +406,7 @@ final class LiveArchiveS3
                 } else {
                     logger()->warning('Emailed live archive download incomplete; keeping ZIP', ['key' => $key, 'sent' => $sent, 'expected' => $size]);
                 }
-            } catch (\\Throwable $exception) {
+            } catch (\Throwable $exception) {
                 report($exception);
                 logger()->warning('Emailed live archive retained after download error', ['key' => $key, 'sent' => $sent]);
             } finally {
