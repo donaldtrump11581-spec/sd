@@ -84,13 +84,16 @@ class LiveRecorderIngestController extends Controller
         $this->authorizeWorker($request, $account);
         $validated = $request->validate([
             'filename' => ['required', 'regex:/^[A-Za-z0-9_.-]+\\.zip$/D', 'max:180'],
-            'download_url' => ['required', 'url', 'max:4096'],
             'bytes' => ['required', 'integer', 'min:1', 'max:10737418240'],
             'zip_bytes' => ['required', 'integer', 'min:1'],
         ]);
 
-        $downloadUrl = (string) $validated['download_url'];
-        abort_unless(parse_url($downloadUrl, PHP_URL_SCHEME) === 'https', 422);
+        abort_unless((bool) preg_match('/^[A-Za-z0-9_.-]{1,64}$/D', $account), 404);
+        $downloadUrl = \Illuminate\Support\Facades\URL::temporarySignedRoute(
+            'live.archive-email.download',
+            now()->addDays(7),
+            ['account' => $account, 'filename' => $validated['filename']]
+        );
 
         $recipient = (string) config('live_recorder.email_to');
         abort_unless(filter_var($recipient, FILTER_VALIDATE_EMAIL), 503, 'Recording email recipient is not configured.');
@@ -116,7 +119,7 @@ class LiveRecorderIngestController extends Controller
             $downloadUrl,
             '',
             'De link verloopt op: ' . $expiresAt . '.',
-            'De MP4 is ongewijzigd in de ZIP opgenomen en wordt na bevestigde e-mailverzending uit de opnamelijst verwijderd.',
+            'De MP4 is ongewijzigd in de ZIP opgenomen. De ZIP wordt automatisch verwijderd zodra de volledige download is verzonden, of uiterlijk na 7 dagen.',
         ]);
 
         try {
