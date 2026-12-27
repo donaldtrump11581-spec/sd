@@ -103,10 +103,26 @@ class LiveRecordingController extends Controller
 
         $username = strtolower($value);
         abort_unless((bool) preg_match('/^[a-z0-9_]{1,30}$/D', $username), 422, 'Deze Chaturbate-gebruikersnaam is ongeldig.');
-        DB::table('live_recorder_accounts')->updateOrInsert(
-            ['username' => $username],
-            ['enabled' => true, 'created_by' => auth()->id(), 'updated_at' => now(), 'created_at' => now()]
-        );
+        $existing = DB::table('live_recorder_accounts')->where('username', $username)->first();
+        if ($existing) {
+            // A disabled row is a durable deletion tombstone. Never silently
+            // reactivate it through the add form or a worker refresh.
+            if (! $existing->enabled) {
+                return response()->json([
+                    'message' => 'Dit account is permanent verwijderd en kan niet automatisch opnieuw worden toegevoegd.',
+                ], 410);
+            }
+
+            return response()->json(['ok' => true, 'account' => $username], 200);
+        }
+
+        DB::table('live_recorder_accounts')->insert([
+            'username' => $username,
+            'enabled' => true,
+            'created_by' => auth()->id(),
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
 
         return response()->json(['ok' => true, 'account' => $username], 201);
     }
@@ -115,13 +131,31 @@ class LiveRecordingController extends Controller
     {
         $this->requireAdmin();
         abort_unless((bool) preg_match('/^[a-z0-9_]{1,30}$/D', $account), 404);
-        $updated = DB::table('live_recorder_accounts')->where('username', $account)->update([
-            'enabled' => false,
-            'updated_at' => now(),
-        ]);
-        abort_unless($updated > 0, 404);
+        $row = DB::table('live_recorder_accounts')->where('username', $account)->first();
+        abort_unless($row, 404);
 
-        return response()->json(['ok' => true, 'account' => $account]);
+        // Keep the disabled database row as a permanent tombstone. The worker's
+        // account feed and status/control endpoints all reject disabled accounts.
+        if ($row->enabled) {
+            DB::table('live_recorder_accounts')->where('id', $row->id)->update([
+                'enabled' => false,
+                'updated_at' => now(),
+            ]);
+        }
+
+        // Clear stale local control/status files so a later worker restart cannot
+        // make the removed card look active again. Keep archived MP4s untouched.
+        Storage::disk('local')->delete([
+            "live-recordings/{$account}/control.json",
+            "live-recordings/{$account}/status.json",
+        ]);
+
+        return response()->json([
+            'ok' => true,
+            'account' => $account,
+            'removed' => true,
+            'permanent' => true,
+        ]);
     }
 
     public function play(Request $request, LiveArchiveS3 $archive, string $account, string $filename)
