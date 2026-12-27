@@ -426,15 +426,6 @@
     </div>
 
     <div class="live-feature-grid">
-        <section class="live-pinned" aria-label="Vast account">
-            <div>
-                <span class="live-pinned-label">Vast gevolgd account</span>
-                <div class="live-pinned-name">@villanelle_l</div>
-                <div class="live-pinned-note">Blijft zichtbaar in SmartDesk Live, ook wanneer offline.</div>
-            </div>
-            <a class="live-pinned-link" href="https://chaturbate.com/villanelle_l/" target="_blank" rel="noopener noreferrer">Open Chaturbate <span aria-hidden="true">&nbsp;↗</span></a>
-        </section>
-
         <section class="live-automatic" aria-label="Status automatische opname">
             <span class="live-section-eyebrow">Opnamestatus</span>
             <h2>{{ __("Automatische opname: worker niet bevestigd") }}</h2>
@@ -452,33 +443,16 @@
     @endif
 
     @php
-        $liveVisibleAccounts = array_values(array_diff($accounts, ['leo_kitty', 'villanelle_l']));
+        $liveVisibleAccounts = array_values(array_diff($accounts, ['leo_kitty']));
         $liveUploadAccounts = array_values(array_diff($accounts, ['leo_kitty']));
         $liveStatusInitialData = [
-            'accounts' => array_values(array_unique(array_merge(
-                ['villanelle_l'],
-                array_diff($accounts, ['leo_kitty', 'villanelle_l'])
-            ))),
+            'accounts' => $liveVisibleAccounts,
             'statuses' => $statuses,
         ];
     @endphp
 
     <div class="live-react-root" id="live-status-react" data-status-url="{{ route('live.status') }}" data-stop-url="{{ url('/live') }}" data-accounts-url="{{ route('live.accounts.add') }}">
         <div class="live-status-grid">
-            {{-- Pinned account card: keep villanelle_l visible even if the monitored list is changed later. --}}
-            <div class="live-status-box" data-live-account="villanelle_l">
-                <div class="live-status-head">
-                    <span class="live-avatar" aria-hidden="true">VL</span>
-                    <span class="live-pill unknown" data-live-state>ONBEKEND</span>
-                </div>
-                <strong>@villanelle_l</strong>
-                <small class="live-status-message" data-live-message>Account toegevoegd aan SmartDesk Live.</small>
-                <small class="live-last-check" data-live-checked>Nog geen actuele controle</small>
-                <small class="live-last-saved" data-live-saved></small>
-                <div class="live-status-footer">
-                    <a href="https://chaturbate.com/villanelle_l/" target="_blank" rel="noopener noreferrer" class="live-muted">Bekijk bronpagina ↗</a>
-                </div>
-            </div>
             @foreach($liveVisibleAccounts as $account)
                 <div class="live-status-box" data-live-account="{{ $account }}">
                     <div class="live-status-head">
