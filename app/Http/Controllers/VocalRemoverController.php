@@ -33,14 +33,6 @@ final class VocalRemoverController extends Controller
         $root = storage_path('app/private/vocal-remover');
         File::ensureDirectoryExists($root, 0700, true);
         $this->cleanup($root);
-        $lock = @fopen($root.'/worker.lock', 'c');
-        if (! is_resource($lock) || ! flock($lock, LOCK_EX | LOCK_NB)) {
-            if (is_resource($lock)) {
-                fclose($lock);
-            }
-
-            return response()->json(['message' => __('De gratis audio-engine verwerkt momenteel een ander bestand. Probeer het zo opnieuw.')], 429);
-        }
 
         try {
             $token = bin2hex(random_bytes(20));
@@ -74,9 +66,6 @@ final class VocalRemoverController extends Controller
             Log::warning('Vocal Remover job could not start', ['error' => $e->getMessage()]);
 
             return response()->json(['message' => __('De audioverwerking kon niet worden gestart. Probeer het later opnieuw.')], 503);
-        } finally {
-            flock($lock, LOCK_UN);
-            fclose($lock);
         }
     }
 

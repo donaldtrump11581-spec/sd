@@ -58,6 +58,25 @@ def api_host(server):
     return f"https://api{server}.vocalremover.org"
 
 
+def request_with_retry(callback, operation):
+    for attempt in range(4):
+        response = callback()
+        if response.status_code != 429:
+            return response
+
+        if attempt == 3:
+            raise RuntimeError(
+                f"De externe audio-engine geeft nog steeds HTTP 429 voor {operation}."
+            )
+
+        retry_after = response.headers.get("Retry-After")
+        try:
+            delay = max(2, min(30, int(retry_after)))
+        except (TypeError, ValueError):
+            delay = 5 * (attempt + 1)
+        time.sleep(delay)
+
+
 def download_stem(session, host, stem, job_id, key, destination):
     response = session.get(
         f"{host}/split/listen/{stem}/{job_id}/{key}",
@@ -127,33 +146,39 @@ try:
     state("processing", stage="uploading", progress=5)
     session = requests.Session(impersonate="chrome")
 
-    server_response = session.get(
-        f"{api_base}/split/get_server",
-        headers=browser_headers,
-        timeout=30,
+    server_response = request_with_retry(
+        lambda: session.get(
+            f"{api_base}/split/get_server",
+            headers=browser_headers,
+            timeout=30,
+        ),
+        "serverselectie",
     )
     server_response.raise_for_status()
     selected_server = server_response.json().get("server")
     if not isinstance(selected_server, int):
         raise RuntimeError("De externe audio-engine heeft geen server geselecteerd.")
 
-    mime = CurlMime.from_list([
-        {
-            "name": "file",
-            "local_path": str(source),
-            "filename": source.name,
-            "content_type": "audio/" + source.suffix.lstrip("."),
-        }
-    ])
-    try:
-        upload_response = session.post(
-            f"{api_host(selected_server)}/split/tracks",
-            headers=browser_headers,
-            multipart=mime,
-            timeout=180,
-        )
-    finally:
-        mime.close()
+    def upload():
+        mime = CurlMime.from_list([
+            {
+                "name": "file",
+                "local_path": str(source),
+                "filename": source.name,
+                "content_type": "audio/" + source.suffix.lstrip("."),
+            }
+        ])
+        try:
+            return session.post(
+                f"{api_host(selected_server)}/split/tracks",
+                headers=browser_headers,
+                multipart=mime,
+                timeout=180,
+            )
+        finally:
+            mime.close()
+
+    upload_response = request_with_retry(upload, "upload")
 
     upload_response.raise_for_status()
     upload = upload_response.json()
