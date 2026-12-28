@@ -249,7 +249,7 @@ class LiveRecordingController extends Controller
             if (! $updatedAt || $updatedAt < time() - 180 || ($status['status'] ?? null) === 'offline') {
                 // If the recorder has not refreshed status.json, probe the public room page.
                 // Cache each result to avoid repeatedly requesting the provider on 15-second UI refreshes.
-                $probe = Cache::remember('live-room-probe:'.$account, now()->addSeconds(60), function () use ($account): array {
+                $probe = Cache::remember('live-room-probe:v2:'.$account, now()->addSeconds(30), function () use ($account): array {
                     try {
                         $response = Http::timeout(8)
                             ->connectTimeout(4)
@@ -263,26 +263,28 @@ class LiveRecordingController extends Controller
 
                         $html = $response->body();
 
-                        // Chaturbate embeds room_status in page JSON. Whitespace, key order,
-                        // casing and escaped script payloads can vary between page versions.
-                        // Match the actual JSON property instead of a handful of exact strings.
-                        if (preg_match('/"room_status"\s*:\s*"(public|private|group|away|offline|hidden)"/i', $html, $match)) {
-                            $roomStatus = strtolower(trim($match[1]));
-                            if (in_array($roomStatus, ['public', 'private', 'group', 'away'], true)) {
-                                return ['status' => 'live', 'message' => 'Live bevestigd via Chaturbate ('.$roomStatus.').', 'checked_at' => gmdate('c')];
+                        // Chaturbate pages can contain multiple room_status fields (including
+                        // recommendations or stale embedded state). Never trust the first match:
+                        // any explicit active room state must win over unrelated offline text.
+                        if (preg_match_all('/"room_status"\\s*:\\s*"(public|private|group|away|offline|hidden)"/i', $html, $matches)) {
+                            $roomStatuses = array_map('strtolower', $matches[1]);
+                            foreach (['public', 'private', 'group', 'away'] as $activeStatus) {
+                                if (in_array($activeStatus, $roomStatuses, true)) {
+                                    return ['status' => 'live', 'message' => 'Live bevestigd via Chaturbate ('.$activeStatus.').', 'checked_at' => gmdate('c')];
+                                }
                             }
-                            if (in_array($roomStatus, ['offline', 'hidden'], true)) {
+                            if (in_array('offline', $roomStatuses, true) || in_array('hidden', $roomStatuses, true)) {
                                 return ['status' => 'offline', 'message' => 'Offline bevestigd via Chaturbate.', 'checked_at' => gmdate('c')];
                             }
                         }
 
-                        // Some page variants expose a boolean live flag instead of room_status.
-                        if (preg_match('/"is_live"\s*:\s*true/i', $html)
-                            || preg_match('/"is_online"\s*:\s*true/i', $html)) {
+                        // Explicit active flags take priority over generic offline page text.
+                        if (preg_match('/"is_live"\\s*:\\s*true/i', $html)
+                            || preg_match('/"is_online"\\s*:\\s*true/i', $html)) {
                             return ['status' => 'live', 'message' => 'Live bevestigd via Chaturbate.', 'checked_at' => gmdate('c')];
                         }
-                        if (preg_match('/"is_live"\s*:\s*false/i', $html)
-                            || preg_match('/"is_online"\s*:\s*false/i', $html)
+                        if (preg_match('/"is_live"\\s*:\\s*false/i', $html)
+                            || preg_match('/"is_online"\\s*:\\s*false/i', $html)
                             || stripos($html, 'is currently offline') !== false
                             || stripos($html, 'model is offline') !== false) {
                             return ['status' => 'offline', 'message' => 'Offline bevestigd via Chaturbate.', 'checked_at' => gmdate('c')];
