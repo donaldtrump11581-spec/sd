@@ -56,7 +56,7 @@
     <label class="vr-drop" id="dropZone" for="audioFile">
      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M12 16V4m0 0L7 9m5-5 5 5M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3"/></svg>
      <strong id="fileTitle">{{ __('Sleep je audiobestand hierheen') }}</strong>
-     <small id="fileHint">{{ __('of tik om een bestand te kiezen · MP3, WAV, M4A, FLAC, OGG · max. 1 GB') }}</small>
+     <small id="fileHint">{{ __('of tik om een bestand te kiezen · MP3, WAV, M4A, FLAC, OGG · max. 100 MB · max. 10 minuten') }}</small>
      <input class="vr-file" id="audioFile" name="audio" type="file" accept=".mp3,.wav,.m4a,.aac,.flac,.ogg,.mp4,.mov,.webm,audio/*">
     </label>
     <div class="vr-actions">
@@ -75,7 +75,7 @@
     <div class="vr-result"><h3>🎵 {{ __('Instrumentaal') }}</h3><audio id="instrumentalPlayer" controls preload="none"></audio><a id="instrumentalDownload" href="#">{{ __('Download instrumentaal ↓') }}</a></div>
    </div>
   </div>
-  <p class="vr-foot">{{ __('Audio wordt door de eigen Mashal Studio-backend verwerkt. De scheidingsengine is open-source software. Verwerking gebruikt de beschikbare servercapaciteit; upload alleen audio waarvoor je de rechten hebt.') }}</p>
+  <p class="vr-foot">{{ __('Audio wordt via de eigen Mashal Studio-backend naar de externe VocalRemover-engine gestuurd. Bestanden worden tijdelijk verwerkt en daarna automatisch verwijderd; upload alleen audio waarvoor je de rechten hebt.') }}</p>
  </div>
 </section>
 <script>
@@ -84,8 +84,8 @@
  let timer=null,started=0;
  const csrf=form.querySelector('input[name="_token"]').value;
  function fail(message){error.textContent=message;error.classList.add('show');status.classList.remove('show')}
- function clear(){if(timer)clearTimeout(timer);timer=null;form.reset();title.textContent='{{ __('Sleep je audiobestand hierheen') }}';hint.textContent='{{ __('of tik om een bestand te kiezen · MP3, WAV, M4A, FLAC, OGG · max. 1 GB') }}';submit.disabled=true;submit.textContent='{{ __('Splits vocals & instrumentaal') }}';status.classList.remove('show');error.classList.remove('show');results.classList.remove('show');document.getElementById('vocalsPlayer').removeAttribute('src');document.getElementById('instrumentalPlayer').removeAttribute('src')}
- input.addEventListener('change',()=>{const f=input.files[0];if(!f)return;title.textContent=f.name;hint.textContent=(f.size/1048576).toFixed(1)+' MB';submit.disabled=f.size>1024*1048576;if(f.size>1024*1048576)fail('{{ __('Bestand is groter dan 1 GB.') }}');else error.classList.remove('show')});
+ function clear(){if(timer)clearTimeout(timer);timer=null;form.reset();title.textContent='{{ __('Sleep je audiobestand hierheen') }}';hint.textContent='{{ __('of tik om een bestand te kiezen · MP3, WAV, M4A, FLAC, OGG · max. 100 MB · max. 10 minuten') }}';submit.disabled=true;submit.textContent='{{ __('Splits vocals & instrumentaal') }}';status.classList.remove('show');error.classList.remove('show');results.classList.remove('show');document.getElementById('vocalsPlayer').removeAttribute('src');document.getElementById('instrumentalPlayer').removeAttribute('src')}
+ input.addEventListener('change',()=>{const f=input.files[0];if(!f)return;title.textContent=f.name;hint.textContent=(f.size/1048576).toFixed(1)+' MB';submit.disabled=f.size>100*1048576;if(f.size>100*1048576)fail('{{ __('Bestand is groter dan 100 MB.') }}');else error.classList.remove('show')});
  ['dragenter','dragover'].forEach(e=>drop.addEventListener(e,x=>{x.preventDefault();drop.classList.add('drag')}));
  ['dragleave','drop'].forEach(e=>drop.addEventListener(e,x=>{x.preventDefault();drop.classList.remove('drag')}));
  drop.addEventListener('drop',e=>{if(e.dataTransfer.files.length){input.files=e.dataTransfer.files;input.dispatchEvent(new Event('change'))}});
@@ -103,7 +103,7 @@
  }
  form.addEventListener('submit',async e=>{
   e.preventDefault();const file=input.files[0];if(!file)return;
-  if(file.size>1024*1048576){fail('Bestand is groter dan 1 GB.');return}
+  if(file.size>100*1048576){fail('Bestand is groter dan 100 MB.');return}
   error.classList.remove('show');results.classList.remove('show');status.classList.add('show');statusText.textContent='{{ __('Beveiligde verbinding voorbereiden…') }}';submit.disabled=true;submit.textContent='{{ __('Uploaden…') }}';started=Date.now();
   try{
    const tokenResponse=await fetch('{{ route('vocal-remover.csrf') }}',{method:'GET',credentials:'same-origin',cache:'no-store',headers:{'Accept':'application/json'}});
@@ -111,7 +111,7 @@
    const csrfToken=tokenData.token;form.querySelector('input[name="_token"]').value=csrfToken;
    const uploadId=Array.from(crypto.getRandomValues(new Uint8Array(20)),b=>b.toString(16).padStart(2,'0')).join('');
    const chunkSize=8*1024*1024,total=Math.ceil(file.size/chunkSize);
-   if(total<1||total>128)throw new Error('Bestand is groter dan 1 GB.');
+   if(total<1||total>128)throw new Error('Bestand is groter dan 100 MB.');
    for(let i=0;i<total;i++){
     const part=file.slice(i*chunkSize,Math.min(file.size,(i+1)*chunkSize));
     const body=new FormData();body.append('chunk',part,'chunk.bin');body.append('index',String(i));body.append('total',String(total));

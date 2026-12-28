@@ -13,13 +13,13 @@ use Throwable;
 
 final class VocalRemoverController extends Controller
 {
-    private const MAX_BYTES = 1024 * 1024 * 1024;
+    private const MAX_BYTES = 100 * 1024 * 1024;
 
     public function start(Request $request, ?UploadedFile $assembledUpload = null): JsonResponse
     {
         if ($assembledUpload === null) {
             $validated = $request->validate([
-                'audio' => ['required', 'file', 'mimes:mp3,wav,m4a,aac,flac,ogg,mp4,mov,webm', 'max:1048576'],
+                'audio' => ['required', 'file', 'mimes:mp3,wav,m4a,aac,flac,ogg,mp4,mov,webm', 'max:102400'],
             ]);
             $upload = $validated['audio'];
         } else {
@@ -27,7 +27,7 @@ final class VocalRemoverController extends Controller
             abort_unless($upload->isValid() && $upload->getSize() > 0, 422, 'Het audiobestand is leeg of ongeldig.');
         }
         if ($upload->getSize() > self::MAX_BYTES) {
-            return response()->json(['message' => __('Audio mag maximaal 1 GB zijn.')], 422);
+            return response()->json(['message' => __('Audio mag maximaal 100 MB zijn.')], 422);
         }
 
         $root = storage_path('app/private/vocal-remover');
@@ -35,15 +35,14 @@ final class VocalRemoverController extends Controller
         $this->cleanup($root);
         $lock = @fopen($root.'/worker.lock', 'c');
         if (! is_resource($lock) || ! flock($lock, LOCK_EX | LOCK_NB)) {
-            if (is_resource($lock)) fclose($lock);
+            if (is_resource($lock)) {
+                fclose($lock);
+            }
+
             return response()->json(['message' => __('De gratis audio-engine verwerkt momenteel een ander bestand. Probeer het zo opnieuw.')], 429);
         }
 
         try {
-            // Every upload gets its own job. The Python worker serializes actual
-            // Demucs inference with a process-wide lock and keeps later jobs queued,
-            // instead of rejecting users while another song is being separated.
-
             $token = bin2hex(random_bytes(20));
             $dir = $root.'/'.$token;
             File::ensureDirectoryExists($dir, 0700, true);
@@ -57,12 +56,12 @@ final class VocalRemoverController extends Controller
                 'expires_at' => time() + 3600,
             ]);
 
-            // Railpack installs requirements-tiktok.txt into /app/.tiktok-python
-            // and exposes its matching Python as python3 on PATH.
+            $apiBase = rtrim((string) config('services.vocal_remover.api_url'), '/');
             $python = (string) (getenv('PYTHON') ?: 'python3');
-            $command = 'nohup '.escapeshellarg($python).' '.escapeshellarg(base_path('scripts/vocal_remover.py'))
+            $command = 'nohup '.escapeshellarg($python).' '.escapeshellarg(base_path('scripts/vocal_remover_external.py'))
                 .' '.escapeshellarg($token).' '.escapeshellarg($uploadedSource->getPathname())
-                .' '.escapeshellarg($dir).' > '.escapeshellarg($dir.'/worker.log').' 2>&1 < /dev/null &';
+                .' '.escapeshellarg($dir).' '.escapeshellarg($apiBase)
+                .' > '.escapeshellarg($dir.'/worker.log').' 2>&1 < /dev/null &';
             $launcher = Process::fromShellCommandline($command, base_path());
             $launcher->setTimeout(10);
             $launcher->run();
@@ -73,13 +72,13 @@ final class VocalRemoverController extends Controller
             return response()->json(['token' => $token], 202)->header('Cache-Control', 'private, no-store');
         } catch (Throwable $e) {
             Log::warning('Vocal Remover job could not start', ['error' => $e->getMessage()]);
+
             return response()->json(['message' => __('De audioverwerking kon niet worden gestart. Probeer het later opnieuw.')], 503);
         } finally {
             flock($lock, LOCK_UN);
             fclose($lock);
         }
     }
-
 
     public function uploadChunk(Request $request, string $uploadId): JsonResponse
     {
@@ -99,6 +98,7 @@ final class VocalRemoverController extends Controller
             'total' => (int) $validated['total'],
             'updated_at' => time(),
         ], JSON_THROW_ON_ERROR));
+
         return response()->json(['received' => (int) $validated['index']])
             ->header('Cache-Control', 'private, no-store');
     }
@@ -128,7 +128,7 @@ final class VocalRemoverController extends Controller
                 abort_unless(is_file($part), 422, 'Een uploaddeel ontbreekt. Probeer opnieuw.');
                 $size = filesize($part);
                 $bytes += $size;
-                abort_if($bytes > self::MAX_BYTES, 413, 'Audio mag maximaal 1 GB zijn.');
+                abort_if($bytes > self::MAX_BYTES, 413, 'Audio mag maximaal 100 MB zijn.');
                 $input = fopen($part, 'rb');
                 stream_copy_to_stream($input, $output);
                 fclose($input);
@@ -137,7 +137,7 @@ final class VocalRemoverController extends Controller
             fclose($output);
         }
         abort_if($bytes < 1, 422, 'Het audiobestand is leeg.');
-        $file = new \Illuminate\Http\UploadedFile($assembled, 'audio.'.$validated['extension'], null, UPLOAD_ERR_OK, true);
+        $file = new UploadedFile($assembled, 'audio.'.$validated['extension'], null, UPLOAD_ERR_OK, true);
         try {
             return $this->start($request, $file);
         } finally {
@@ -188,6 +188,7 @@ final class VocalRemoverController extends Controller
         $state = $this->readState($dir);
         abort_unless(($state['status'] ?? '') === 'ready' && $this->validOutputs($dir), 404);
         $file = $dir.'/'.$stem.'.mp3';
+
         return response()->download($file, $stem === 'vocals' ? 'mashal-studio-vocals.mp3' : 'mashal-studio-instrumental.mp3', [
             'Content-Type' => 'audio/mpeg',
             'Cache-Control' => 'private, no-store',
@@ -205,14 +206,18 @@ final class VocalRemoverController extends Controller
     {
         $file = $dir.'/status.json';
         $state = is_file($file) ? json_decode((string) File::get($file), true) : [];
+
         return is_array($state) ? $state : [];
     }
 
     private function validOutputs(string $dir): bool
     {
         foreach (['vocals.mp3', 'no_vocals.mp3'] as $name) {
-            if (! is_file($dir.'/'.$name) || filesize($dir.'/'.$name) < 1000) return false;
+            if (! is_file($dir.'/'.$name) || filesize($dir.'/'.$name) < 1000) {
+                return false;
+            }
         }
+
         return true;
     }
 
