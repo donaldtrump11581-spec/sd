@@ -1,43 +1,47 @@
-@extends('layouts.site-layout')
+@extends('layouts.vocal-remover-layout')
 
 @section('title', 'Vocal Remover | Mashal Studio')
 @section('meta_description', 'Scheid vocals en instrumentale muziek rechtstreeks in Mashal Studio.')
 
 @push('styles')
 <style>
-.vr-page{min-height:calc(100vh - 72px);padding:42px 0 80px;background:radial-gradient(ellipse at 50% 0,rgba(38,170,95,.18),transparent 540px),#07100b;color:#effaf2}
-.vr-shell{width:min(calc(100% - 30px),1050px);margin:auto}
+.vr-page{min-height:calc(100vh - 5rem);padding:5vw;display:flex;align-items:center;justify-content:center;background:var(--vr-bg);color:var(--vr-text)}
+.vr-shell{width:min(calc(100% - 30px),850px);margin:auto}
 .vr-top{text-align:center;margin:0 auto 30px;max-width:760px}
 .vr-kicker{display:inline-flex;align-items:center;gap:8px;padding:8px 13px;border:1px solid #245d3b;border-radius:99px;background:#0d2115;color:#8ce6a9;font-size:10px;font-weight:850;letter-spacing:.14em;text-transform:uppercase}
 .vr-top h1{margin:18px 0 12px;font-size:clamp(38px,7vw,66px);line-height:1;letter-spacing:-.06em;color:#fff}
 .vr-top h1 span{color:#6ee79a}
 .vr-top p{max-width:610px;margin:auto;color:#a4b8aa;font-size:14px;line-height:1.75}
-.vr-panel{padding:clamp(18px,4vw,34px);border:1px solid rgba(116,224,151,.2);border-radius:24px;background:linear-gradient(145deg,rgba(17,43,27,.96),rgba(8,19,12,.98));box-shadow:0 28px 90px rgba(0,0,0,.3)}
-.vr-drop{display:flex;min-height:230px;align-items:center;justify-content:center;flex-direction:column;gap:12px;padding:25px;border:1.5px dashed #3b8154;border-radius:18px;background:rgba(25,76,43,.18);text-align:center;cursor:pointer;transition:.2s}
-.vr-drop:hover,.vr-drop.drag{border-color:#83efaa;background:rgba(45,130,70,.2)}
-.vr-drop svg{width:38px;height:38px;color:#79e59c}
+.vr-panel{padding:clamp(18px,4vw,34px);border:1px solid var(--vr-border);border-radius:4px;background:var(--vr-panel)}
+.vr-drop{display:flex;min-height:230px;align-items:center;justify-content:center;flex-direction:column;gap:12px;padding:25px;border:2px dashed var(--vr-purple);background:transparent;text-align:center;cursor:pointer;transition:.2s}
+.vr-drop:hover,.vr-drop.drag{border-color:#8e86df;background:rgba(var(--vr-purple-rgb) / 12%)}
+.vr-drop svg{width:38px;height:38px;color:var(--vr-purple)}
 .vr-drop strong{font-size:17px;color:#f4fff6}
 .vr-drop small{color:#9bb5a2;font-size:12px}
 .vr-file{display:none}
 .vr-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;margin-top:20px}
-.vr-btn{border:1px solid #356548;border-radius:12px;padding:12px 18px;background:#102719;color:#e9fff0;font-size:13px;font-weight:800;cursor:pointer;text-decoration:none}
-.vr-btn.primary{background:linear-gradient(135deg,#168044,#25a65a);border-color:#36bd70;color:white}
+.vr-btn{border:2px solid var(--vr-purple);border-radius:999px;padding:12px 18px;background:transparent;color:var(--vr-text);font-size:13px;font-weight:800;cursor:pointer;text-decoration:none}
+.vr-btn.primary{background:var(--vr-purple);color:white}
 .vr-btn:disabled{opacity:.45;cursor:not-allowed}
 .vr-meta{margin-top:14px;text-align:center;color:#8da995;font-size:11px}
-.vr-status{display:none;margin-top:22px;padding:17px;border:1px solid #285c3b;border-radius:15px;background:#0b1c11}
+.vr-status{display:none;margin-top:22px;padding:17px;border:1px solid var(--vr-border);background:#17171e}
 .vr-status.show{display:block}
 .vr-status-line{display:flex;justify-content:space-between;gap:12px;font-size:13px;font-weight:750}
-.vr-track{height:7px;margin-top:13px;overflow:hidden;border-radius:99px;background:#203729}
-.vr-fill{width:2%;height:100%;border-radius:99px;background:linear-gradient(90deg,#26a85b,#8cf0aa);transition:width .6s ease}
+.vr-track{height:7px;margin-top:13px;overflow:hidden;background:#262633}
+.vr-fill{width:2%;height:100%;background:var(--vr-purple);transition:width .6s ease}
 .vr-results{display:none;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px;margin-top:22px}
 .vr-results.show{display:grid}
-.vr-result{padding:17px;border:1px solid #28583a;border-radius:15px;background:#0b1b11}
+.vr-result{padding:17px;border:1px solid var(--vr-border);background:#17171e}
 .vr-result h3{margin:0 0 12px;font-size:14px}
 .vr-result audio{width:100%;height:38px}
-.vr-result a{display:inline-flex;margin-top:12px;color:#8de9a8;font-size:12px;font-weight:800;text-decoration:none}
+.vr-result a{display:inline-flex;margin-top:12px;color:#a99fff;font-size:12px;font-weight:800;text-decoration:none}
 .vr-error{display:none;margin-top:14px;padding:12px 14px;border:1px solid #8b4141;border-radius:12px;background:#2b1414;color:#ffc2c2;font-size:12px}
 .vr-error.show{display:block}
 .vr-foot{margin:17px auto 0;max-width:760px;color:#7f9886;text-align:center;font-size:11px;line-height:1.7}
+.vr-info{min-height:65vh;padding:5vw;background:var(--vr-bg);border-top:1px solid var(--vr-border)}
+.vr-info-inner{max-width:850px;margin:auto}
+.vr-info h2{margin:0 0 1rem;font-size:clamp(1.8rem,4vw,2.5rem)}
+.vr-info p{margin:0;padding:1.2rem 2rem;border-left:3px solid var(--vr-purple);color:var(--vr-muted);background:var(--vr-panel)}
 @media(max-width:620px){.vr-results.show{grid-template-columns:1fr}.vr-drop{min-height:200px}.vr-page{padding-top:28px}}
 </style>
 @endpush
@@ -46,9 +50,8 @@
 <section class="vr-page">
  <div class="vr-shell">
   <header class="vr-top">
-   <div class="vr-kicker">♫ &nbsp; Mashal Studio · Audio workspace</div>
-   <h1>Vocal <span>Remover.</span></h1>
-   <p>{{ __('Upload een nummer en splits het in twee afzonderlijke audiotracks: vocals en instrumentaal. Alles start vanuit Mashal Studio.') }}</p>
+   <h1>{{ __('Vocal Remover en Isolatie') }}</h1>
+   <p>{{ __('Scheid de stem van de muziek uit een liedje vrij met krachtige AI-algoritmes. Je ontvangt twee afzonderlijke audiotracks.') }}</p>
   </header>
   <div class="vr-panel">
    <form id="vocalForm" enctype="multipart/form-data">
@@ -76,6 +79,12 @@
    </div>
   </div>
   <p class="vr-foot">{{ __('Audio wordt via de eigen Mashal Studio-backend naar de externe VocalRemover-engine gestuurd. Bestanden worden tijdelijk verwerkt en daarna automatisch verwijderd; upload alleen audio waarvoor je de rechten hebt.') }}</p>
+ </div>
+</section>
+<section class="vr-info" id="how-it-works">
+ <div class="vr-info-inner">
+  <h2>{{ __('Zang uit een liedje verwijderen') }}</h2>
+  <p>{{ __('Kies een nummer en de AI scheidt de zang van de instrumentale muziek. Je ontvangt twee aparte audiotracks: een karaokeversie zonder zang en een acapellaversie met geïsoleerde vocals.') }}</p>
  </div>
 </section>
 <script>

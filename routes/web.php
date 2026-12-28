@@ -19,6 +19,8 @@ use App\Http\Controllers\GmailController;
 
 use App\Http\Controllers\GoogleAuthController;
 
+use App\Http\Controllers\AudioJoinerController;
+
 use App\Http\Controllers\ImageEditorController;
 
 use App\Http\Controllers\ImageUploadController;
@@ -1161,6 +1163,19 @@ Route::get('/tools/vocal-remover', function () {
         ->header('Cache-Control', 'private, no-store, no-cache, must-revalidate')
         ->header('Pragma', 'no-cache');
 })->name('vocal-remover.index');
+
+Route::get('/tools/audio-joiner', function () {
+    return response()->view('tools.audio-joiner')
+        ->header('Cache-Control', 'private, no-store, no-cache, must-revalidate')
+        ->header('Pragma', 'no-cache');
+})->name('audio-joiner.index');
+
+Route::post('/tools/audio-joiner/process', [AudioJoinerController::class, 'start'])
+    ->middleware('throttle:30,1')->name('audio-joiner.start');
+Route::get('/tools/audio-joiner/status/{token}', [AudioJoinerController::class, 'status'])
+    ->where('token', '[a-f0-9]{40}')->middleware('throttle:120,1')->name('audio-joiner.status');
+Route::get('/tools/audio-joiner/download/{token}', [AudioJoinerController::class, 'download'])
+    ->where('token', '[a-f0-9]{40}')->middleware('throttle:60,1')->name('audio-joiner.download');
 
 // Issue a fresh session-bound CSRF token immediately before large uploads.
 // This avoids submitting a stale token from an HTML page left open in Safari.
