@@ -105,12 +105,21 @@ class LiveRecordingController extends Controller
         abort_unless((bool) preg_match('/^[a-z0-9_]{1,30}$/D', $username), 422, 'Deze Chaturbate-gebruikersnaam is ongeldig.');
         $existing = DB::table('live_recorder_accounts')->where('username', $username)->first();
         if ($existing) {
-            // A disabled row is a durable deletion tombstone. Never silently
-            // reactivate it through the add form or a worker refresh.
             if (! $existing->enabled) {
-                return response()->json([
-                    'message' => 'Dit account is permanent verwijderd en kan niet automatisch opnieuw worden toegevoegd.',
-                ], 410);
+                DB::table('live_recorder_accounts')->where('id', $existing->id)->update([
+                    'enabled' => true,
+                    'created_by' => auth()->id(),
+                    'updated_at' => now(),
+                ]);
+
+                // Clear stale local state so the re-added account gets a fresh check.
+                Storage::disk('local')->delete([
+                    "live-recordings/{$username}/control.json",
+                    "live-recordings/{$username}/status.json",
+                ]);
+                Cache::forget('live-room-probe:'.$username);
+
+                return response()->json(['ok' => true, 'account' => $username, 'reactivated' => true], 200);
             }
 
             return response()->json(['ok' => true, 'account' => $username], 200);
@@ -233,7 +242,7 @@ class LiveRecordingController extends Controller
             }
 
             $updatedAt = isset($status['checked_at']) ? strtotime((string) $status['checked_at']) : false;
-            if (! $updatedAt || $updatedAt < time() - 180) {
+            if (! $updatedAt || $updatedAt < time() - 180 || ($status['status'] ?? null) === 'offline') {
                 // If the recorder has not refreshed status.json, probe the public room page.
                 // Cache each result to avoid repeatedly requesting the provider on 15-second UI refreshes.
                 $probe = Cache::remember('live-room-probe:'.$account, now()->addSeconds(60), function () use ($account): array {
