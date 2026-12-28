@@ -46,7 +46,7 @@
 </style>
 @endpush
 
-@section('content')
+@section('vr_content')
 <section class="vr-page">
  <div class="vr-shell">
   <header class="vr-top">

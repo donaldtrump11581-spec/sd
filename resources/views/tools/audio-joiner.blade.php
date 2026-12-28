@@ -139,7 +139,7 @@
 </style>
 @endpush
 
-@section('content')
+@section('vr_content')
 <section class="aj-page">
     <div class="aj-shell">
         <h1>{{ __('Audio Samenvoegtoestel') }}</h1>
