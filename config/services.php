@@ -735,5 +735,6 @@ return [
 
     'vocal_remover' => [
         'api_url' => env('VOCAL_REMOVER_API_URL', 'https://api.vocalremover.org'),
+        'fallback_server' => env('VOCAL_REMOVER_FALLBACK_SERVER', 39),
     ],
 ];

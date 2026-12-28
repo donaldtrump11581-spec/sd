@@ -16,6 +16,7 @@ from curl_cffi import CurlMime, requests
 from curl_cffi.requests import WebSocket
 
 token, source_arg, workdir, api_base = sys.argv[1:5]
+fallback_server = int(sys.argv[5]) if len(sys.argv) > 5 else 39
 directory = Path(workdir)
 source = Path(source_arg)
 state_file = directory / "status.json"
@@ -146,16 +147,22 @@ try:
     state("processing", stage="uploading", progress=5)
     session = requests.Session(impersonate="chrome")
 
-    server_response = request_with_retry(
-        lambda: session.get(
-            f"{api_base}/split/get_server",
-            headers=browser_headers,
-            timeout=30,
-        ),
-        "serverselectie",
-    )
-    server_response.raise_for_status()
-    selected_server = server_response.json().get("server")
+    try:
+        server_response = request_with_retry(
+            lambda: session.get(
+                f"{api_base}/split/get_server",
+                headers=browser_headers,
+                timeout=30,
+            ),
+            "serverselectie",
+        )
+        server_response.raise_for_status()
+        selected_server = server_response.json().get("server")
+    except RuntimeError as exc:
+        if "HTTP 429" not in str(exc):
+            raise
+        selected_server = fallback_server
+        log(f"Serverselectie kreeg HTTP 429; fallback-server {fallback_server} wordt gebruikt.")
     if not isinstance(selected_server, int):
         raise RuntimeError("De externe audio-engine heeft geen server geselecteerd.")
 

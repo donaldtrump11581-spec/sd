@@ -49,10 +49,12 @@ final class VocalRemoverController extends Controller
             ]);
 
             $apiBase = rtrim((string) config('services.vocal_remover.api_url'), '/');
+            $fallbackServer = (int) config('services.vocal_remover.fallback_server', 39);
             $python = (string) (getenv('PYTHON') ?: 'python3');
             $command = 'nohup '.escapeshellarg($python).' '.escapeshellarg(base_path('scripts/vocal_remover_external.py'))
                 .' '.escapeshellarg($token).' '.escapeshellarg($uploadedSource->getPathname())
                 .' '.escapeshellarg($dir).' '.escapeshellarg($apiBase)
+                .' '.escapeshellarg((string) $fallbackServer)
                 .' > '.escapeshellarg($dir.'/worker.log').' 2>&1 < /dev/null &';
             $launcher = Process::fromShellCommandline($command, base_path());
             $launcher->setTimeout(10);
