@@ -31,13 +31,17 @@ class LiveRecordingController extends Controller
     public function index(LiveArchiveS3 $archive): View
     {
         $this->requireAdmin();
+        // Monitoring cards use enabled accounts only. The archive must also
+        // include disabled accounts so removing a model never hides recordings
+        // that were already saved for that account.
         $accounts = $this->accounts();
+        $archiveAccounts = $this->accounts(true);
 
         $recordings = [];
         $archiveError = null;
         if ($archive->configured()) {
             try {
-                $recordings = $archive->listVideosForAccounts($accounts);
+                $recordings = $archive->listVideosForAccounts($archiveAccounts);
             } catch (\Throwable $exception) {
                 report($exception);
                 $archiveError = 'De privéopslag is tijdelijk niet bereikbaar.';
