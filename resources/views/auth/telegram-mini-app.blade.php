@@ -656,6 +656,20 @@
 
 
 
+        .telegram-safari-login {
+            display: none;
+            margin-top: 16px;
+            padding: 18px 14px;
+            border: 1px solid rgba(34,158,217,.25);
+            border-radius: 16px;
+            background: rgba(34,158,217,.06);
+            text-align: center;
+        }
+
+        .telegram-safari-login.is-visible { display: block; }
+        .telegram-safari-login p { margin: 0 0 12px; color: var(--tg-muted); font-size: 12px; line-height: 1.6; }
+        .telegram-safari-login .telegram-login-widget { display: flex; justify-content: center; min-height: 42px; }
+
         .telegram-mini-retry.is-visible {
 
             display: inline-flex;
@@ -961,6 +975,23 @@
                 {{ __("Opnieuw proberen") }}
 
             </button>
+
+
+            <div class="telegram-safari-login" id="telegramSafariLogin">
+                <p>Je opent Mashal Studio in Safari. Log hieronder in met je Telegram-account.</p>
+                @if(config('services.telegram.bot_username'))
+                    <div class="telegram-login-widget">
+                        <script async src="https://telegram.org/js/telegram-widget.js?22"
+                            data-telegram-login="{{ ltrim(config('services.telegram.bot_username'), '@') }}"
+                            data-size="large"
+                            data-radius="12"
+                            data-auth-url="{{ route('auth.telegram.callback') }}"
+                            data-request-access="write"></script>
+                    </div>
+                @else
+                    <p>Telegram-login is nog niet geconfigureerd. Voeg TELEGRAM_BOT_USERNAME toe aan Railway Variables.</p>
+                @endif
+            </div>
 
 
 
@@ -1443,31 +1474,17 @@
 
 
                 if (
-
                     !telegram
-
                     || !telegram.initData
-
                 ) {
-
                     authenticating = false;
-
-
-
                     setError(
-
-                        'Open deze pagina vanuit de Telegram-app via jouw bot.',
-
-                        'Telegram.WebApp.initData ontbreekt. '
-
-                        + 'Open de Mini App vanuit Telegram, niet rechtstreeks in een gewone browser.'
-
+                        'Gebruik Telegram-login om veilig in te loggen.',
+                        'Safari ondersteunt geen Telegram Mini App initData. Gebruik de Telegram Login Widget hieronder.'
                     );
-
-
-
+                    const safariLogin = document.getElementById('telegramSafariLogin');
+                    if (safariLogin) safariLogin.classList.add('is-visible');
                     return;
-
                 }
 
 
