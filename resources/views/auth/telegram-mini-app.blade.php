@@ -880,11 +880,7 @@
 
             <p class="telegram-mini-copy">
 
-                Telegram bevestigt eerst je account.
-
-                Daarna maken we een korte eenmalige link
-
-                waarmee je veilig teruggaat naar Mashal Studio.
+                Telegram bevestigt je account en Mashal Studio rondt je login direct in deze Telegram-app af.
 
             </p>
 
@@ -1599,7 +1595,7 @@
 
                         || data.ok !== true
 
-                        || !data.handoff_url
+                        || !data.redirect_url
 
                     ) {
 
@@ -1619,45 +1615,26 @@
 
 
 
-                    handoffUrl =
+                    const target = new URL(
+                        String(data.redirect_url),
+                        window.location.origin
+                    );
 
-                        String(
-
-                            data.handoff_url
-
-                        );
-
-
-
-                    if (data.new_user) {
-
-                        setSuccess(
-
-                            'Telegram is bevestigd. '
-
-                            + 'Tik hieronder om je registratie '
-
-                            + 'bij Mashal Studio af te ronden.',
-
-                            'Registratie afronden'
-
-                        );
-
-                    } else {
-
-                        setSuccess(
-
-                            'Telegram is bevestigd. '
-
-                            + 'Tik hieronder om veilig '
-
-                            + 'terug te gaan naar Mashal Studio.',
-
-                            'Doorgaan naar Mashal Studio'
-
-                        );
-
+                    if (target.origin !== window.location.origin) {
+                        throw new Error('De loginbestemming is ongeldig.');
                     }
+
+                    statusText.textContent = data.new_user
+                        ? 'Telegram is bevestigd. Je registratie wordt geopend…'
+                        : 'Telegram is bevestigd. Je wordt ingelogd…';
+
+                    if (spinner) {
+                        spinner.style.display = 'block';
+                    }
+
+                    // De sessie wordt door Laravel in dit antwoord gezet.
+                    // De volgende pagina blijft binnen dezelfde Telegram WebView.
+                    window.location.replace(target.href);
 
                 } catch (error) {
 
@@ -1683,42 +1660,6 @@
 
 
 
-            function openHandoff() {
-                if (!handoffUrl) {
-                    setError(
-                        'De beveiligde doorgaanlink ontbreekt. Start Telegram-login opnieuw.',
-                        'De server heeft geen handoff_url teruggegeven.'
-                    );
-                    return;
-                }
-
-                // Blijf in dezelfde Telegram WebView. openLink() opent vaak
-                // een aparte Safari-context waarin de Laravel-sessie anders
-                // kan uitpakken; location.assign behoudt de WebView-cookiecontext.
-                let target;
-
-                try {
-                    target = new URL(handoffUrl, window.location.origin);
-                } catch (error) {
-                    setError(
-                        'De beveiligde doorgaanlink is ongeldig.',
-                        'De ontvangen handoff-URL kon niet worden gelezen.'
-                    );
-                    return;
-                }
-
-                if (target.origin !== window.location.origin) {
-                    setError(
-                        'De beveiligde doorgaanlink is ongeldig.',
-                        'De handoff-link verwijst niet naar Mashal Studio.'
-                    );
-                    return;
-                }
-
-                continueButton.disabled = true;
-                continueText.textContent = 'Mashal Studio openen…';
-                window.location.assign(target.href);
-            }
 
             if (logo) {
 
@@ -1737,16 +1678,6 @@
                 );
 
             }
-
-
-
-            continueButton.addEventListener(
-
-                'click',
-
-                openHandoff
-
-            );
 
 
 
