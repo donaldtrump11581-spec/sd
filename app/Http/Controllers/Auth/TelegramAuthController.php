@@ -294,7 +294,37 @@ class TelegramAuthController extends Controller
     /**
      * Wissel een eenmalige Mini App handoff om voor een normale browser-sessie.
      */
-    public function handoff(Request $request, string $token): RedirectResponse
+    /**
+     * Toon eerst een bevestigingspagina. GET-verzoeken mogen de eenmalige
+     * handoff niet verbruiken: Telegram/iOS kunnen links vooraf ophalen.
+     */
+    public function handoff(Request $request, string $token): View|RedirectResponse
+    {
+        if ($token === '' || strlen($token) !== 64) {
+            return $this->failedHandoffRedirect();
+        }
+
+        $handoff = DB::table('telegram_login_handoffs')
+            ->where('token_hash', hash('sha256', $token))
+            ->first();
+
+        if (
+            ! $handoff
+            || $handoff->used_at !== null
+            || now()->greaterThan($handoff->expires_at)
+        ) {
+            return $this->failedHandoffRedirect();
+        }
+
+        return view('auth.telegram-handoff', [
+            'token' => $token,
+        ]);
+    }
+
+    /**
+     * Verbruik de handoff uitsluitend na expliciete POST-bevestiging.
+     */
+    public function completeHandoff(Request $request, string $token): RedirectResponse
     {
         $token = trim($token);
 
