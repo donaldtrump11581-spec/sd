@@ -229,54 +229,45 @@ class TelegramAuthController extends Controller
     public function miniAppAuthenticate(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'init_data' => [
-                'required',
-                'string',
-                'max:20000',
-            ],
+            'init_data' => ['required', 'string', 'max:20000'],
         ]);
 
         try {
-            $initData = $this->validateTelegramMiniAppData(
-                (string) $validated['init_data']
-            );
-
+            $initData = $this->validateTelegramMiniAppData((string) $validated['init_data']);
             $telegramData = $this->telegramUserFromMiniAppData($initData);
-
             $telegramId = trim((string) ($telegramData['id'] ?? ''));
 
             if ($telegramId === '') {
                 throw new RuntimeException('Telegram user ID ontbreekt.');
             }
 
-            $user = User::query()
-                ->where('telegram_id', $telegramId)
-                ->first();
+            $user = User::query()->where('telegram_id', $telegramId)->first();
 
             if ($user) {
                 $this->updateTelegramProfile($user, $telegramData);
-
-                $handoffUrl = $this->createMiniAppHandoff(
-                    user: $user,
-                    telegramData: null
-                );
+                $user->forceFill(['login_provider' => 'telegram'])->save();
+                Auth::login($user, true);
+                $request->session()->regenerate();
 
                 return response()->json([
                     'ok' => true,
                     'new_user' => false,
-                    'handoff_url' => $handoffUrl,
+                    'redirect_url' => $this->safeAfterLoginUrl(
+                        config('services.telegram.after_login', '/account')
+                    ),
                 ]);
             }
 
-            $handoffUrl = $this->createMiniAppHandoff(
-                user: null,
-                telegramData: $this->pendingTelegramData($telegramData)
+            $request->session()->put(
+                'telegram_pending_registration',
+                $this->pendingTelegramData($telegramData)
             );
+            $request->session()->regenerate();
 
             return response()->json([
                 'ok' => true,
                 'new_user' => true,
-                'handoff_url' => $handoffUrl,
+                'redirect_url' => route('auth.telegram.complete'),
             ]);
         } catch (Throwable $exception) {
             Log::warning('Telegram Mini App login mislukt.', [
