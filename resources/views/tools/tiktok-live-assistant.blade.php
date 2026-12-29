@@ -71,7 +71,7 @@
     const getTikTokUrl = () => {
         try {
             const url = new URL(input.value.trim());
-            const host = url.hostname.toLowerCase().replace(/^www\\./, '');
+            const host = url.hostname.toLowerCase().replace(/^www\./, '');
             if (url.protocol !== 'https:' || !(host === 'tiktok.com' || host.endsWith('.tiktok.com'))) {
                 return null;
             }
