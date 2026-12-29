@@ -318,12 +318,20 @@ Route::get(
     [TelegramAuthController::class, 'handoff']
 
 )
-
     ->where('token', '[A-Za-z0-9]{64}')
-
-    ->middleware('throttle:30,1')
-
+    ->middleware('throttle:60,1')
     ->name('auth.telegram.handoff');
+
+Route::post(
+
+    '/auth/telegram/handoff/{token}',
+
+    [TelegramAuthController::class, 'completeHandoff']
+
+)
+    ->where('token', '[A-Za-z0-9]{64}')
+    ->middleware('throttle:10,1')
+    ->name('auth.telegram.handoff.complete');
 
 /*
 
