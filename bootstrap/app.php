@@ -48,6 +48,14 @@ return Application::configure(
             at: '*'
         );
 
+        // Telegram Mini App requests are authenticated with Telegram's signed initData
+        // (HMAC-SHA256), a short auth_date window, and a one-time handoff token.
+        // Exempt only this endpoint from session CSRF so Telegram's embedded webview
+        // is not blocked by third-party/session-cookie restrictions.
+        $middleware->validateCsrfTokens(except: [
+            'auth/telegram/mini-app/auth',
+        ]);
+
         // The web session is available to this middleware after StartSession.
         // Apply visitor language preference to public and authenticated pages.
         $middleware->web(append: [\App\Http\Middleware\SetSiteLocale::class]);
