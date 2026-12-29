@@ -1667,88 +1667,41 @@
 
 
             function openHandoff() {
-
                 if (!handoffUrl) {
-
+                    setError(
+                        'De beveiligde doorgaanlink ontbreekt. Start Telegram-login opnieuw.',
+                        'De server heeft geen handoff_url teruggegeven.'
+                    );
                     return;
-
                 }
 
-
-
-                continueButton.disabled = true;
-
-
-
-                continueText.textContent =
-
-                    'Mashal Studio openen…';
-
-
+                // Blijf in dezelfde Telegram WebView. openLink() opent vaak
+                // een aparte Safari-context waarin de Laravel-sessie anders
+                // kan uitpakken; location.assign behoudt de WebView-cookiecontext.
+                let target;
 
                 try {
-
-                    if (
-
-                        telegram
-
-                        && typeof telegram.openLink
-
-                            === 'function'
-
-                    ) {
-
-                        telegram.openLink(
-
-                            handoffUrl
-
-                        );
-
-
-
-                        window.setTimeout(
-
-                            function () {
-
-                                continueButton.disabled =
-
-                                    false;
-
-
-
-                                continueText.textContent =
-
-                                    'Doorgaan naar Mashal Studio';
-
-                            },
-
-                            1800
-
-                        );
-
-
-
-                        return;
-
-                    }
-
+                    target = new URL(handoffUrl, window.location.origin);
                 } catch (error) {
-
-                    // Valt hieronder terug op normale browsernavigatie.
-
+                    setError(
+                        'De beveiligde doorgaanlink is ongeldig.',
+                        'De ontvangen handoff-URL kon niet worden gelezen.'
+                    );
+                    return;
                 }
 
+                if (target.origin !== window.location.origin) {
+                    setError(
+                        'De beveiligde doorgaanlink is ongeldig.',
+                        'De handoff-link verwijst niet naar Mashal Studio.'
+                    );
+                    return;
+                }
 
-
-                window.location.assign(
-
-                    handoffUrl
-
-                );
-
+                continueButton.disabled = true;
+                continueText.textContent = 'Mashal Studio openen…';
+                window.location.assign(target.href);
             }
-
-
 
             if (logo) {
 
