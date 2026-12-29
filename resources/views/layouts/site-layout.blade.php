@@ -40,6 +40,7 @@
         $hasTikTokCounter = \Illuminate\Support\Facades\Route::has('tiktok-counter.index');
         $hasTikTokFollowerCounter = \Illuminate\Support\Facades\Route::has('tiktok-follower-counter.index');
         $hasLiveCounts = \Illuminate\Support\Facades\Route::has('live-counts.index');
+        $hasTikTokLiveAssistant = \Illuminate\Support\Facades\Route::has('tiktok-live-assistant.index');
         $hasTikTokDownloader = \Illuminate\Support\Facades\Route::has('tiktok-downloader.index');
         $hasYouTubeDownloader = \Illuminate\Support\Facades\Route::has('youtube-downloader.index');
         $hasAccount = \Illuminate\Support\Facades\Route::has('account');
@@ -7572,6 +7573,11 @@
                                             <b aria-hidden="true">↗</b>
                                         </a>
                                     @endif
+                                    @if ($hasTikTokLiveAssistant)
+                                        <a class="msn-nav-dropdown-link" href="{{ route('tiktok-live-assistant.index') }}" @if (request()->routeIs('tiktok-live-assistant.*')) aria-current="page" @endif>
+                                            <span>TikTok LIVE Assistant</span><b aria-hidden="true">↗</b>
+                                        </a>
+                                    @endif
 
                                     <a class="msn-nav-dropdown-link" href="{{ route('tiktok-studio.index') }}" @if (request()->routeIs('tiktok-studio.*')) aria-current="page" @endif>
                                         <span>{{ __('TikTok Upload Studio') }}</span>
@@ -7985,6 +7991,12 @@
                             <span class="expert-command-item-arrow">↗</span>
                         </a>
                     @endif
+                    @if ($hasTikTokLiveAssistant)
+                        <a class="expert-command-item" href="{{ route('tiktok-live-assistant.index') }}" data-command-search="tiktok live assistant live link openen">
+                            <span class="expert-command-item-icon">♥</span><span><strong>TikTok LIVE Assistant</strong><small>Open een TikTok LIVE vanuit SmartDesk</small></span>
+                            <span class="expert-command-item-arrow">↗</span>
+                        </a>
+                    @endif
                     <a class="expert-command-item" href="{{ route('tiktok-studio.index') }}"
                        data-command-search="tiktok upload studio video concept music geluid audio hashtags">
                         <span class="expert-command-item-icon">♫</span>
@@ -8201,6 +8213,14 @@
                 @if ($hasLiveCounts)
                     <a class="msn-drawer-link" href="{{ route('live-counts.index') }}" @if (request()->routeIs('live-counts.*') || request()->routeIs('tiktok-counter.*') || request()->routeIs('tiktok-follower-counter.*')) aria-current="page" @endif>
                         <span><strong>{{ __("Live Counts") }}</strong><small>{{ __('Kies je live counter') }}</small></span>
+                        <i aria-hidden="true">→</i>
+                    </a>
+                @endif
+
+                @if ($hasTikTokLiveAssistant)
+                    <a class="msn-drawer-link msn-drawer-link--brand" href="{{ route('tiktok-live-assistant.index') }}" @if (request()->routeIs('tiktok-live-assistant.*')) aria-current="page" @endif>
+                        <span class="msn-drawer-brand-icon" aria-hidden="true">♥</span>
+                        <span><strong>TikTok LIVE Assistant</strong><small>Open je LIVE vanuit SmartDesk</small></span>
                         <i aria-hidden="true">→</i>
                     </a>
                 @endif
@@ -8484,6 +8504,9 @@
                         @endif
                         @if ($hasTikTokDownloader)
                             <a href="{{ route('tiktok-downloader.index') }}">TikTok Downloader</a>
+                        @endif
+                        @if ($hasTikTokLiveAssistant)
+                            <a href="{{ route('tiktok-live-assistant.index') }}">TikTok LIVE Assistant</a>
                         @endif
                         <a href="{{ route('tiktok-studio.index') }}">TikTok Upload Studio</a>
 
