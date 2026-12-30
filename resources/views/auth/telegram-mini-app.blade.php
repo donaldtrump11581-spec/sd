@@ -1357,26 +1357,12 @@
 
 
 
-                if (
-
-                    debugMessage
-
-                    && debugBox
-
-                ) {
-
-                    debugBox.textContent =
-
-                        debugMessage;
-
-
-
-                    debugBox.classList.add(
-
-                        'is-visible'
-
-                    );
-
+                if (debugMessage && debugBox) {
+                    // Toon de veilige servermelding direct in de foutkaart;
+                    // niet alleen in een verborgen diagnostisch element.
+                    debugBox.textContent = debugMessage;
+                    debugBox.style.display = 'block';
+                    debugBox.classList.add('is-visible');
                 }
 
             }
