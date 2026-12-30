@@ -66,7 +66,7 @@ return Application::configure(
 
         // Capture Telegram endpoint failures raised before controller execution.
         // Never log request bodies, query strings, cookies, tokens, or user data.
-        $exceptions->report(static function (Throwable $exception): void {
+        $exceptions->report(static function (\\Throwable $exception): void {
             $request = request();
 
             if ($request->is('auth/telegram/mini-app/auth')) {
