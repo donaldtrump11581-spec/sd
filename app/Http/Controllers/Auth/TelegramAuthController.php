@@ -228,11 +228,11 @@ class TelegramAuthController extends Controller
      */
     public function miniAppAuthenticate(Request $request): JsonResponse
     {
-        $validated = $request->validate([
-            'init_data' => ['required', 'string', 'max:20000'],
-        ]);
-
         try {
+            $validated = $request->validate([
+                'init_data' => ['required', 'string', 'max:20000'],
+            ]);
+
             $initData = $this->validateTelegramMiniAppData((string) $validated['init_data']);
             $telegramData = $this->telegramUserFromMiniAppData($initData);
             $telegramId = trim((string) ($telegramData['id'] ?? ''));
