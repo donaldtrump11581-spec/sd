@@ -345,6 +345,7 @@ class TelegramAuthController extends Controller
             return response()->json([
                 'ok' => false,
                 'message' => $safeMessage,
+                'diagnostic_id' => $diagnosticId,
             ], 422);
         }
     }
