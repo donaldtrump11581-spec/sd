@@ -228,12 +228,42 @@ class TelegramAuthController extends Controller
      */
     public function miniAppAuthenticate(Request $request): JsonResponse
     {
+        $diagnosticId = (string) Str::uuid();
+        $startedAt = microtime(true);
+
+        Log::info('Telegram Mini App request ontvangen.', [
+            'diagnostic_id' => $diagnosticId,
+            'method' => $request->method(),
+            'path' => $request->path(),
+            'host' => $request->getHost(),
+            'content_type' => $request->header('Content-Type'),
+            'accepts_json' => $request->expectsJson(),
+            'origin_present' => $request->headers->has('Origin'),
+            'referer_present' => $request->headers->has('Referer'),
+            'csrf_header_present' => $request->headers->has('X-CSRF-TOKEN'),
+            'session_driver' => config('session.driver'),
+            'app_env' => config('app.env'),
+        ]);
+
         try {
             $validated = $request->validate([
                 'init_data' => ['required', 'string', 'max:20000'],
             ]);
 
-            $initData = $this->validateTelegramMiniAppData((string) $validated['init_data']);
+            $initDataRaw = (string) $validated['init_data'];
+            Log::info('Telegram Mini App payload gevalideerd.', [
+                'diagnostic_id' => $diagnosticId,
+                'init_data_length' => strlen($initDataRaw),
+                'init_data_nonempty' => $initDataRaw !== '',
+            ]);
+
+            $initData = $this->validateTelegramMiniAppData($initDataRaw, $diagnosticId);
+            Log::info('Telegram Mini App handtekening en auth_date goedgekeurd.', [
+                'diagnostic_id' => $diagnosticId,
+                'validated_fields' => array_values(array_diff(array_keys($initData), ['user'])),
+                'user_field_present' => isset($initData['user']),
+            ]);
+
             $telegramData = $this->telegramUserFromMiniAppData($initData);
             $telegramId = trim((string) ($telegramData['id'] ?? ''));
 
@@ -242,6 +272,10 @@ class TelegramAuthController extends Controller
             }
 
             $user = User::query()->where('telegram_id', $telegramId)->first();
+            Log::info('Telegram database lookup voltooid.', [
+                'diagnostic_id' => $diagnosticId,
+                'existing_account_found' => (bool) $user,
+            ]);
 
             if ($user) {
                 $this->updateTelegramProfile($user, $telegramData);
@@ -249,12 +283,18 @@ class TelegramAuthController extends Controller
                 Auth::login($user, true);
                 $request->session()->regenerate();
 
+                Log::info('Telegram bestaande gebruiker succesvol ingelogd.', [
+                    'diagnostic_id' => $diagnosticId,
+                    'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
+                ]);
+
                 return response()->json([
                     'ok' => true,
                     'new_user' => false,
                     'redirect_url' => $this->safeAfterLoginUrl(
                         config('services.telegram.after_login', '/account')
                     ),
+                    'diagnostic_id' => $diagnosticId,
                 ]);
             }
 
@@ -264,15 +304,25 @@ class TelegramAuthController extends Controller
             );
             $request->session()->regenerate();
 
+            Log::info('Telegram nieuwe gebruiker wacht op registratie.', [
+                'diagnostic_id' => $diagnosticId,
+                'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
+            ]);
+
             return response()->json([
                 'ok' => true,
                 'new_user' => true,
                 'redirect_url' => route('auth.telegram.complete'),
+                'diagnostic_id' => $diagnosticId,
             ]);
         } catch (Throwable $exception) {
-            Log::warning('Telegram Mini App login mislukt.', [
+            Log::error('Telegram Mini App login mislukt.', [
+                'diagnostic_id' => $diagnosticId,
                 'exception' => $exception::class,
                 'message' => $exception->getMessage(),
+                'http_status' => method_exists($exception, 'getStatusCode') ? $exception->getStatusCode() : null,
+                'duration_ms' => (int) round((microtime(true) - $startedAt) * 1000),
+                'route' => optional($request->route())->getName(),
             ]);
 
             // Geef alleen een veilige, bruikbare foutmelding terug; nooit initData,
@@ -498,19 +548,37 @@ class TelegramAuthController extends Controller
      *
      * secret_key = HMAC_SHA256(bot_token, key="WebAppData")
      */
-    private function validateTelegramMiniAppData(string $initData): array
+    private function validateTelegramMiniAppData(string $initData, ?string $diagnosticId = null): array
     {
+        Log::debug('Telegram Mini App validatie gestart.', [
+            'diagnostic_id' => $diagnosticId,
+            'payload_length' => strlen($initData),
+        ]);
+
         $botToken = $this->telegramBotToken();
 
         parse_str($initData, $data);
 
         if (! is_array($data) || $data === []) {
+            Log::warning('Telegram Mini App bevat geen parsebare initData.', [
+                'diagnostic_id' => $diagnosticId,
+                'payload_length' => strlen($initData),
+            ]);
             throw new RuntimeException('Telegram Mini App initData is leeg.');
         }
 
         $receivedHash = strtolower(
             trim((string) ($data['hash'] ?? ''))
         );
+
+        Log::debug('Telegram Mini App velden geparseerd.', [
+            'diagnostic_id' => $diagnosticId,
+            'field_names' => array_values(array_diff(array_keys($data), ['hash', 'user'])),
+            'hash_present' => $receivedHash !== '',
+            'hash_length' => strlen($receivedHash),
+            'user_field_present' => isset($data['user']),
+            'auth_date_present' => isset($data['auth_date']),
+        ]);
 
         if ($receivedHash === '') {
             throw new RuntimeException('Telegram Mini App hash ontbreekt.');
@@ -555,9 +623,26 @@ class TelegramAuthController extends Controller
             $secretKey
         );
 
-        if (! hash_equals($calculatedHash, $receivedHash)) {
+        $signatureValid = hash_equals($calculatedHash, $receivedHash);
+
+        Log::info('Telegram Mini App handtekening gecontroleerd.', [
+            'diagnostic_id' => $diagnosticId,
+            'signature_valid' => $signatureValid,
+            'expected_hash_length' => strlen($calculatedHash),
+            'received_hash_length' => strlen($receivedHash),
+        ]);
+
+        if (! $signatureValid) {
             throw new RuntimeException('Telegram Mini App handtekening is ongeldig.');
         }
+
+        $authDate = filter_var($data['auth_date'] ?? null, FILTER_VALIDATE_INT);
+        Log::debug('Telegram Mini App auth_date gecontroleerd.', [
+            'diagnostic_id' => $diagnosticId,
+            'auth_date_present' => $authDate !== false && $authDate !== null,
+            'auth_age_seconds' => ($authDate !== false && $authDate !== null) ? max(0, time() - $authDate) : null,
+            'max_age_seconds' => self::TELEGRAM_AUTH_MAX_AGE,
+        ]);
 
         $this->validateAuthDate($data['auth_date'] ?? null);
 
