@@ -275,9 +275,26 @@ class TelegramAuthController extends Controller
                 'message' => $exception->getMessage(),
             ]);
 
+            // Geef alleen een veilige, bruikbare foutmelding terug; nooit initData,
+            // hashes, Telegram-ID's of bot-tokens aan de browser tonen.
+            $exceptionMessage = $exception->getMessage();
+
+            $safeMessage = match (true) {
+                str_contains($exceptionMessage, 'TELEGRAM_BOT_TOKEN') =>
+                    'Telegram is nog niet volledig ingesteld op de server. Controleer TELEGRAM_BOT_TOKEN in Railway.',
+                str_contains($exceptionMessage, 'handtekening is ongeldig') =>
+                    'De Telegram-handtekening klopt niet. Controleer of TELEGRAM_BOT_TOKEN bij precies deze Telegram-bot hoort.',
+                str_contains($exceptionMessage, 'auth_date') || str_contains($exceptionMessage, 'verlopen') =>
+                    'De Telegram-aanmeldgegevens zijn verlopen. Sluit deze Mini App en open hem opnieuw via de bot.',
+                str_contains($exceptionMessage, 'gebruiker ontbreekt') || str_contains($exceptionMessage, 'user ID ontbreekt') =>
+                    'Telegram heeft geen geldige gebruikersinformatie meegestuurd. Open de Mini App opnieuw vanuit je Telegram-account.',
+                default =>
+                    'De server kon de Telegram-login niet afronden. Probeer het opnieuw; als dit blijft gebeuren, moet de serverfout worden gecontroleerd.',
+            };
+
             return response()->json([
                 'ok' => false,
-                'message' => 'Telegram-login kon niet veilig worden bevestigd. Open de Mini App opnieuw.',
+                'message' => $safeMessage,
             ], 422);
         }
     }
