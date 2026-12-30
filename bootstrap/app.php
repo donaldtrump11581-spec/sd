@@ -4,6 +4,8 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 use Symfony\Component\HttpKernel\Exception\HttpExceptionInterface;
 
 return Application::configure(
@@ -62,6 +64,24 @@ return Application::configure(
     })
 
     ->withExceptions(function (Exceptions $exceptions): void {
+
+        // Capture Telegram endpoint failures raised before controller execution.
+        // Never log request bodies, query strings, cookies, tokens, or user data.
+        $exceptions->report(static function (Throwable $exception, Request $request): void {
+            if ($request->is('auth/telegram/mini-app/auth')) {
+                Log::error('Telegram Mini App framework or middleware failure.', [
+                    'exception' => $exception::class,
+                    'message' => $exception->getMessage(),
+                    'http_status' => method_exists($exception, 'getStatusCode') ? $exception->getStatusCode() : null,
+                    'method' => $request->method(),
+                    'path' => $request->path(),
+                    'content_type' => $request->header('Content-Type'),
+                    'origin_present' => $request->headers->has('Origin'),
+                    'csrf_header_present' => $request->headers->has('X-CSRF-TOKEN'),
+                    'route_name' => optional($request->route())->getName(),
+                ]);
+            }
+        });
 
         /*
         |--------------------------------------------------------------------------
